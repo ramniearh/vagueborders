@@ -221,8 +221,10 @@ function wikiSummary(title) {
 }
 
 // "Đại Việt" and "Dai Viet" count as the same title; "Mughal" and "Mughal Empire" don't.
+// NFKD splits "ệ" into "e" + accent marks (U+0300–U+036F), which are then dropped.
+// "đ" has no such split, so it's swapped for "d" by hand.
 const plain = (s) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '')
-  .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  .toLowerCase().replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, ' ').trim();
 
 async function describeWiki(dd, name, lineage, mine) {
   const curated = lineage && lineage.wiki;

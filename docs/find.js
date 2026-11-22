@@ -3,19 +3,31 @@
 // where the polity appears and open its info panel.
 
 const searchBox = d3.select('#search');
-const entries = new Map();   // plain(name) → { name, years, id? }
+// plain(name) → { names, years, id? }. Spellings that differ only in accents,
+// case or punctuation ("Maori" and "Māori") share one entry, so a search
+// finds all of them; otherwise one spelling would hide the other.
+const entries = new Map();
+const options = [];          // what the search list offers: { name, lineage }
 
 lookups.then(() => {
   // Every dataset name, with the snapshots it appears in (polities.json)...
-  for (const [name, ys] of Object.entries(polities)) entries.set(plain(name), { name, years: ys });
+  for (const [name, ys] of Object.entries(polities)) {
+    const key = plain(name), e = entries.get(key);
+    if (e) { e.names.push(name); e.years = [...new Set([...e.years, ...ys])]; }
+    else entries.set(key, { names: [name], years: ys });
+    options.push({ name });
+  }
   // ...plus lineage names that aren't also a dataset name ("Rome" is both).
   for (const [id, l] of Object.entries(identities)) {
-    if (!entries.has(plain(l.name)) && l.years.length) entries.set(plain(l.name), { name: l.name, years: l.years, id });
+    if (!entries.has(plain(l.name)) && l.years.length) {
+      entries.set(plain(l.name), { names: [l.name], years: l.years, id });
+      options.push({ name: l.name, lineage: true });
+    }
   }
-  const sorted = [...entries.values()].sort((a, b) => d3.ascending(a.name, b.name));
-  d3.select('#names').selectAll('option').data(sorted).join('option')
-    .attr('value', e => e.name)
-    .attr('label', e => e.id ? 'lineage' : null);
+  options.sort((a, b) => d3.ascending(a.name, b.name));
+  d3.select('#names').selectAll('option').data(options).join('option')
+    .attr('value', o => o.name)
+    .attr('label', o => o.lineage ? 'lineage' : null);
 });
 
 // 'change' fires when an option is picked or Enter is pressed.
@@ -37,7 +49,7 @@ d3.select('#random').on('click', () => {
   if (!names.length) return;
   const name = names[Math.floor(Math.random() * names.length)];
   const ys = polities[name];
-  goTo({ name, years: ys }, ys[Math.floor(Math.random() * ys.length)]);
+  goTo({ names: [name], years: ys }, ys[Math.floor(Math.random() * ys.length)]);
 });
 
 // Show that snapshot, then select the polity in it (its largest shape).
@@ -46,7 +58,7 @@ async function goTo(entry, year) {
   const i = years.indexOf(year);
   await show(i);
   if (current !== i) return;   // something else was asked for meanwhile
-  const match = entry.id ? (s => s.id === entry.id) : (s => s.name === entry.name);
+  const match = entry.id ? (s => s.id === entry.id) : (s => entry.names.includes(s.name));
   const d = d3.greatest(cache[i].shapes.filter(match), s => s.area);
   if (d) selectPolity(d);   // (a couple of tiny shapes were lost in simplification)
 }
